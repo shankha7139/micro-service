@@ -39,8 +39,8 @@ public class SeatInventory {
     @Column(name = "hold_expires_at")
     private Instant holdExpiresAt;
 
-    @Version
-    private Long version;
+//    @Version
+//    private Long version;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
