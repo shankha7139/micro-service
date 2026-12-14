@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Data
 @Table(
         name = "seat_inventory",
         uniqueConstraints = {
@@ -16,7 +17,6 @@ import java.util.UUID;
                 )
         }
 )
-@Data
 public class SeatInventory {
 
     @Id

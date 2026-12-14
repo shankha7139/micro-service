@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="CoolRequestSetting">
+    <option name="serializePaths">
+      <list>
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/270700fa7eef4487838bdfa882114981" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/b6e73520fbc846a8a1bfb5b9da8f6556" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/9b7f9cd67fa8434b87d8ae62c0953250" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/032fabfb76cc4a07ace5e480fa85f62c" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/7ffd951262b4427099de588efbce3509" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/5eb3ea448cd14c56b806e7f694a96371" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/00b09d1e265b4b51a9e7523bd5dc392f" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/9301f6ecf5a44348b68e7ed48c8e341c" />
+        <option value="$USER_HOME$/.config/.cool-request/request/serialize/e88431e7f13e4a6aba4a902ebb72d5d8" />
+      </list>
+    </option>
     <option name="projectCachePath" value="project-94497c1f-a860-4d76-a918-f22e0ec1880d" />
   </component>
 </project>

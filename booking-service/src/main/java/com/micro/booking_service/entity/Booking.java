@@ -1,6 +1,7 @@
 package com.micro.booking_service.entity;
 
 import jakarta.persistence.*;
+import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
@@ -8,6 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "bookings")
+@Data
 public class Booking {
 
     @Id
