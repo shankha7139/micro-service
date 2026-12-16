@@ -24,8 +24,21 @@ public interface SeatInventoryRepository
 
     //Select for Update logic in pessimestic lock .
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM SeatInventory s WHERE s.id = :seatId")
+    @Query("SELECT s FROM SeatInventory s WHERE s.id = :seatId") //JPQL - jakarta persistence query language
     Optional<SeatInventory> findByIdForUpdate(
             @Param("seatId") UUID seatId
+    );
+
+    @Query(value = """
+        SELECT *
+        FROM seat_inventory
+        WHERE status = 'HELD'
+        AND hold_expires_at <= CURRENT_TIMESTAMP
+        ORDER BY hold_expires_at ASC, id ASC
+        LIMIT :batchSize
+        FOR UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    List<SeatInventory> findExpiredSeatsForUpdate(
+            @Param("batchSize") int batchSize
     );
 }

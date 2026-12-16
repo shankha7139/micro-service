@@ -20,4 +20,9 @@ public interface BookingRepository
             UUID seatId,
             BookingStatus status
     );
+
+    Optional<Booking> findBySeat_IdAndStatus(
+            UUID seatId,
+            BookingStatus status
+    );
 }
