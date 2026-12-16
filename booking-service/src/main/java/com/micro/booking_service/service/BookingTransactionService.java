@@ -49,7 +49,8 @@ public class BookingTransactionService {
         }
 
         //Fetch the requested seat and check if the seat is available or not ( Warna booking kiski krega bhai )
-        SeatInventory seat = seatRepository.findById(request.seatId())
+        //FindByIdForUpdate is for pessimestic lock logic . [ Select for Update thingy ]
+        SeatInventory seat = seatRepository.findByIdForUpdate(request.seatId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Seat not found"));
 

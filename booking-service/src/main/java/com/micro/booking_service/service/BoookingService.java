@@ -61,22 +61,22 @@ public class BoookingService {
         //Reenterent Lock can prevent Race condition from happening in a single Instance of a Service or a Single JVM
         //Consider there are multiple instances of a single microservice
         //Both the renterenet locks are accuiered as both are runniig on different JVMs and there is No Shared Heap memory to prevent the unique locking of a resource
-        ReentrantLock lock = seatLockManager.getLock(request.seatId());
 
-        System.out.println(request.userId() + " : Waiting for lock");
-
-        lock.lock();
-
-        try {
-            System.out.println(request.userId() + " : Lock acquired");
-            return bookingTransactionService.holdSeatInTransaction(request);
-        } finally {
-            lock.unlock();
-        }
-
-        //Bhai Flush , Proxy design pattern , @Transactionl ke sath Flush aur commit ka kya lena dena
-        //flush ka lifecycle - transient , closed , comitted state wagera dekho accha se
-        // lock ke sath flush aur transactional kaise chalega
+        //REENTERNET LOCK MECHANISM [ COMMENTING BECAUSE THE transaction class has PESSIMESTIC LOCK LOGIC NOW ]
+//
+//        ReentrantLock lock = seatLockManager.getLock(request.seatId());
+//
+//        System.out.println(request.userId() + " : Waiting for lock");
+//
+//        lock.lock();
+//
+//        try {
+//            System.out.println(request.userId() + " : Lock acquired");
+//            return bookingTransactionService.holdSeatInTransaction(request);
+//        } finally {
+//            lock.unlock();
+//        }
+        return bookingTransactionService.holdSeatInTransaction(request) ;
     }
 
     public HoldBookingResponse toResponse(Booking booking){
