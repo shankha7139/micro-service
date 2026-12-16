@@ -14,7 +14,9 @@ import com.micro.booking_service.repository.SeatInventoryRepository;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.NoArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -76,7 +78,19 @@ public class BoookingService {
 //        } finally {
 //            lock.unlock();
 //        }
-        return bookingTransactionService.holdSeatInTransaction(request) ;
+        try {
+            return bookingTransactionService
+                    .holdSeatInTransaction(request);
+
+        } catch (DataIntegrityViolationException ex) {
+            if (isIdempotencyConflict(ex)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency key already used for another booking"
+                );
+            }
+            throw ex;
+        }
     }
 
     public HoldBookingResponse toResponse(Booking booking){
@@ -157,5 +171,31 @@ public class BoookingService {
                 booking.getConfirmedAt()
         );
 
+    }
+
+    //Main aim of this private message is to handle idempotency exception
+    //Consider Request 1 - instance - 8081 , user1 , key101 , seat to lock  - a2
+    //Consider Request 2 - instance - 8082 , user1 , key101 , seat to lock  - b3
+    //These cases passes both the idempotency tests in the Booking transaction method .
+    //suppose the req1 is processed first , then a successfull booking is created against that user with the idempotency key
+    //now req2 reaches to db as it passses all the tests ( Both idempotency checks and seat availability test in the booking service  )
+    //Now when saving the booking we see that same user with the key already exists so due to unique constraints error it fails to save .
+    //See the case should fail But not in a way it is failing .....
+    //to handle the exception we write this private method .
+
+//    Our database constraint uk_user_idempotency rejects one transaction, but the rejected request may receive HTTP 500 instead of HTTP 409.
+
+    private boolean isIdempotencyConflict(Throwable ex){
+        //After the exception occurs the exception travels -> postgreSQL - > postgreSQL driver -> Hibernate -> Spring entities
+        Throwable cause = ex ;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation ){
+                if ("uk_user_idempotency".equals(violation.getConstraintName())){
+                    return true ;
+                }
+            }
+            cause = cause.getCause() ;
+        }
+        return false ;
     }
 }
