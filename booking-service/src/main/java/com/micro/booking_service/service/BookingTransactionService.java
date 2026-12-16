@@ -36,15 +36,8 @@ public class BookingTransactionService {
 
         //If the booking already exists then return the existing booking
         if (existingBooking.isPresent()) {
-            Booking existing = existingBooking.get();
-            SeatInventory existingSeat = existing.getSeat();
-
-            return new HoldBookingResponse(
-                    existing.getId(),
-                    existingSeat.getId(),
-                    existingSeat.getSeatNumber(),
-                    existing.getStatus().name(),
-                    existingSeat.getHoldExpiresAt()
+            return handleExistingBooking(
+                    existingBooking.get(), request
             );
         }
 
@@ -54,6 +47,32 @@ public class BookingTransactionService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Seat not found"));
 
+        //if we do not keep this idempotency chck then
+        //Consider the booking service is running on two instances
+        //same request comes on both instances
+        //first request accuieres the lock first and then craetes a booking based on the request
+        //But the second request is same as the first one , so when the first one releases its lock and the second one
+        //attempts to lock it gets the lock on the seat
+        //if we dont keep this check is falls under the catagory of seat status != available
+        //therfore returns conflict 409
+        //but as the requests are same it should return the existing already booked attempt with first request
+        // the firrst idempotency both pass because both are running on differnet instances and no one has yet reached the
+        //critical section
+        //after the execution of the critical section we see one request with 201 and other also woth 201 [ Because of the second idempotency check ]
+        //Solved for multiple Instance SAME REQUEST - SAME IDEMPOTENT KEY - SAME SEAT - SAME USER
+
+        existingBooking = bookingRepository.findByUserIdAndIdempotencyKey(
+                        request.userId(),
+                        request.idempotencyKey()
+                );
+
+        if (existingBooking.isPresent()) {
+            return handleExistingBooking(
+                    existingBooking.get(), request
+            );
+        }
+
+        //Check after the critical section part that whether the booking exists or not fails
         if (seat.getStatus() != SeatStatus.AVAILABLE) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Seat is not available");
@@ -82,6 +101,36 @@ public class BookingTransactionService {
                 seat.getSeatNumber(),
                 booking.getStatus().name(),
                 seat.getHoldExpiresAt()
+        );
+    }
+
+
+    //We have already matched the user id and idempotency key , now we need to match that if the seat
+    //associated with the already existing booking is same as the seat comming with the request or not
+    //[ reusable method ]
+    private HoldBookingResponse handleExistingBooking(
+            Booking booking,
+            HoldBookingRequest request) {
+
+        if (!booking.getSeat().getId().equals(request.seatId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Idempotency key already used for a different seat"
+            );
+        }
+
+        SeatInventory seat = booking.getSeat();
+
+        return new HoldBookingResponse(
+                booking.getId(),
+                seat.getId(),
+                seat.getSeatNumber(),
+                booking.getStatus().name(),
+                booking.getStatus() == BookingStatus.HELD
+                        && booking.getUserId().equals(seat.getHeldByUserId())
+                        ? seat.getHoldExpiresAt()
+                        : null
         );
     }
 
