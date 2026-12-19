@@ -7,10 +7,13 @@ import com.micro.booking_service.entity.SeatStatus;
 import com.micro.booking_service.repository.BookingRepository;
 import com.micro.booking_service.repository.SeatInventoryRepository;
 import jakarta.transaction.Transactional;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger ;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class BookingExpiryService {
@@ -19,41 +22,28 @@ public class BookingExpiryService {
     private SeatInventoryRepository seatRepository ;
     @Autowired
     private BookingRepository bookingRepository ;
+    @Autowired
+    private BookingExpiryTransactionService expiryTransactionService ;
 
-    @Transactional
+    private static final Logger log = LoggerFactory.getLogger(BookingExpiryService.class) ;
+
     public int expireBatch(int batchSize){
 
-        //Find and lock(select) for update[Skip locked] the expired seats
-        List<SeatInventory> expiredSeats = seatRepository.findExpiredSeatsForUpdate(batchSize);
+        //Find the Expired seat Ids for batch size [input parameter]
+        List<UUID> expiredSeatsId = seatRepository.findExpiredSeatIds(batchSize);
 
-        //process each of the expired seats
-        for (SeatInventory seat : expiredSeats){
+        int expiredCount = 0 ;
 
-            //find the corresponding booking entry for the seat
-            Booking booking = bookingRepository.findBySeat_IdAndStatus(seat.getId() , BookingStatus.HELD)
-                    .orElseThrow(() -> new IllegalStateException("HELD booking not found for seat id : " + seat.getId()) ) ;
-
-            //Validate Data consistancy
-            if (!booking.getUserId().equals(seat.getHeldByUserId())){
-                throw new IllegalStateException("Booking holder mismatch for the seat : " + seat.getId()) ;
+        for(UUID seatId : expiredSeatsId ) {
+            try {
+                boolean expired = expiryTransactionService.expireSeat(seatId) ;
+                if (expired){expiredCount += 1;}
+            } catch (Exception e) {
+                log.error("Failed to expire seat{}" , seatId);
             }
-
-            //Expire the Booking
-            booking.setStatus(BookingStatus.EXPIRED);
-
-            //Release the Hold on seat inventory table for the seat
-            seat.setStatus(SeatStatus.AVAILABLE);
-            seat.setHeldByUserId(null);
-            seat.setHoldExpiresAt(null);
-
-            //TIP : Notice in these entity update cases we do not explicitly write save()
-            //because hibernate detects the changes and saves them to database
-            //this is called DIRTY CHECKING
-
         }
 
-        return expiredSeats.size() ;
-
+        return expiredCount ;
     }
 
 }

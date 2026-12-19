@@ -29,16 +29,30 @@ public interface SeatInventoryRepository
             @Param("seatId") UUID seatId
     );
 
+    //Select for update = pessimistic lock , skip locked is for multiple instance handling and efficient usage of resources
+    //skips the entries that are already locked by another instance .
     @Query(value = """
         SELECT *
+        FROM seat_inventory
+        WHERE id = :seatId
+        AND status = 'HELD'
+        AND hold_expires_at <= CURRENT_TIMESTAMP
+        FOR UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    Optional<SeatInventory> findExpiredSeatForUpdate(
+            @Param("seatId") UUID seatId
+    );
+
+    //No locking concept here - Just receive the seat ids that are expired
+    @Query(value = """
+        SELECT id
         FROM seat_inventory
         WHERE status = 'HELD'
         AND hold_expires_at <= CURRENT_TIMESTAMP
         ORDER BY hold_expires_at ASC, id ASC
         LIMIT :batchSize
-        FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)
-    List<SeatInventory> findExpiredSeatsForUpdate(
+    List<UUID> findExpiredSeatIds(
             @Param("batchSize") int batchSize
     );
 }

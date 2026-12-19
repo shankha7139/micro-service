@@ -108,12 +108,19 @@ public class BoookingService {
     @Transactional
     public ConfirmBookingResponse confirmBooking(UUID bookingId, ConfirmBookingRequest request) {
 
-        //Check if there is any booking existing with that id or not at all ? if not return no booking with that request exists
-        Booking booking = bookingRepository.findById(bookingId).
-                orElseThrow(()-> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND ,
-                        "No Booking with Requested Id found"
-                )) ;
+        //Retrieve only the seat Id related to the requested Booking
+        UUID seatId = bookingRepository.findSeatIdByBookingId(bookingId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No Booking found")) ;
+
+        //if the seat is found then acquire the pessimistic lock on the seat row
+        SeatInventory seat = seatInventoryRepository.findByIdForUpdate(seatId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No seat found")) ;
+
+        //Retrieve the Current Booking State
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND , "Booking not Found"));
+
+
 
         //If booking exists then check that the booking belongs to the Requested User Id ,
         //as a user should be able to confirm only his/her booking .
@@ -131,20 +138,24 @@ public class BoookingService {
             );
         }
 
-        //check whether the hold for the seat has expired
-        SeatInventory seat = booking.getSeat();
-        if (!seat.getHoldExpiresAt().isAfter(Instant.now())) {
+        //Validate Seat Status and Ownership
+        if (seat.getStatus() != SeatStatus.HELD
+            || !booking.getUserId().equals(seat.getHeldByUserId())
+            || seat.getHoldExpiresAt() == null ){
 
-            booking.setStatus(BookingStatus.EXPIRED);
+            throw new IllegalStateException("Inconsistent Hold State for booking : " + bookingId) ;
+        }
 
-            // Release only if this booking's user is still the holder.
-            if (seat.getStatus() == SeatStatus.HELD
-                    && request.userId().equals(seat.getHeldByUserId())) {
+        //Capture current time after acquiring the lock
+        Instant now = Instant.now();
+        // Handle expired booking
+        if (!seat.getHoldExpiresAt().isAfter(now)) {
 
-                seat.setStatus(SeatStatus.AVAILABLE);
-                seat.setHeldByUserId(null);
-                seat.setHoldExpiresAt(null);
-            }
+            booking.setStatus(BookingStatus.EXPIRED);                   //Dirty checking
+
+            seat.setStatus(SeatStatus.AVAILABLE);
+            seat.setHeldByUserId(null);
+            seat.setHoldExpiresAt(null);                                //Dirty Checking
 
             return new ConfirmBookingResponse(
                     booking.getId(),
@@ -154,6 +165,7 @@ public class BoookingService {
                     null
             );
         }
+
 
         //Now we are Ready to Confirm booking and lock the seat to the user if the payment proceeds within the expiry time
         seat.setStatus(SeatStatus.SOLD);
@@ -184,7 +196,6 @@ public class BoookingService {
     //to handle the exception we write this private method .
 
 //    Our database constraint uk_user_idempotency rejects one transaction, but the rejected request may receive HTTP 500 instead of HTTP 409.
-
     private boolean isIdempotencyConflict(Throwable ex){
         //After the exception occurs the exception travels -> postgreSQL - > postgreSQL driver -> Hibernate -> Spring entities
         Throwable cause = ex ;
