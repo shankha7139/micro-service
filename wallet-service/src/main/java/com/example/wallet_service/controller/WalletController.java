@@ -55,4 +55,18 @@ public class WalletController {
                 .body(response);
     }
 
+    @PostMapping("/debit")
+    public ResponseEntity<WalletTransactionResponse> debitWallet(
+            @Valid @RequestBody WalletTransactionRequest request) {
+
+        WalletTransactionResponse response =
+                walletService.debitWallet(request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(response);
+    }
+
+    //Wallet Transaction URLs------------||||||||--------------------------------
+
 }

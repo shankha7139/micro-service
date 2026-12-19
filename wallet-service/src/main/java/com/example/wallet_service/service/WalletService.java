@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -65,11 +66,28 @@ public class WalletService {
         //Check the wallet even exists for the user in the request or not
         //If exists then retrieve the wallet or else throw exception
 
-        Wallet wallet = walletRepository.findByUserId(request.userId())
+        Wallet wallet = walletRepository.findByUserIdForUpdate(request.userId())
                 .orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND ,
                         "No Wallet exists for the Requested User"
                 )) ;
+
+        //Check Idempotency for the same incoming request
+        Optional<WalletTransaction> existingTransaction =
+                walletTransactionRepository
+                        .findByWallet_IdAndIdempotencyKey(
+                                wallet.getId(),
+                                request.idempotencyKey()
+                        );
+
+        if (existingTransaction.isPresent()) {
+
+            return handleExistingTransaction(
+                    existingTransaction.get(),
+                    request,
+                    TransactionType.CREDIT
+            );
+        }
 
         //If wallet exists then proceed with the wallet credit creation .
         BigDecimal balanceBefore = wallet.getBalance();
@@ -93,6 +111,109 @@ public class WalletService {
         return mapToTransactionResponse(transaction);
 
     }
+
+    @Transactional
+    public WalletTransactionResponse debitWallet(WalletTransactionRequest request) {
+
+        Wallet wallet = walletRepository.findByUserIdForUpdate(request.userId())
+                .orElseThrow(()->new ResponseStatusException(
+                        HttpStatus.NOT_FOUND ,
+                        "No wallet for the requested User Id is available"
+                )) ;
+
+
+        //Check Idempotency check for the Same
+        Optional<WalletTransaction> existingTransaction =
+                walletTransactionRepository
+                        .findByWallet_IdAndIdempotencyKey(
+                                wallet.getId(),
+                                request.idempotencyKey()
+                        );
+
+        if (existingTransaction.isPresent()) {
+
+            return handleExistingTransaction(
+                    existingTransaction.get(),
+                    request,
+                    TransactionType.DEBIT
+            );
+        }
+
+
+        // Business-level duplicate payment check
+        if (walletTransactionRepository
+                .existsByWallet_IdAndReferenceIdAndTransactionType(
+                        wallet.getId(),
+                        request.referenceId(),
+                        TransactionType.DEBIT
+                )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Payment already processed for this reference"
+            );
+        }
+
+
+        BigDecimal balanceBefore = wallet.getBalance();
+
+        if (balanceBefore.compareTo(request.amount()) < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Insufficient wallet balance"
+            );
+        }
+
+        BigDecimal balanceAfter =
+                balanceBefore.subtract(request.amount());
+
+        wallet.setBalance(balanceAfter);
+
+        WalletTransaction transaction = new WalletTransaction();
+
+        transaction.setWallet(wallet);
+        transaction.setTransactionType(TransactionType.DEBIT);
+        transaction.setAmount(request.amount());
+        transaction.setBalanceBefore(balanceBefore);
+        transaction.setBalanceAfter(balanceAfter);
+        transaction.setReferenceId(request.referenceId());
+        transaction.setIdempotencyKey(request.idempotencyKey());
+
+        transaction = walletTransactionRepository.save(transaction);
+
+        return mapToTransactionResponse(transaction);
+
+    }
+
+
+    private WalletTransactionResponse handleExistingTransaction(
+            WalletTransaction existingTransaction,
+            WalletTransactionRequest request,
+            TransactionType expectedType) {
+
+        boolean sameAmount =
+                existingTransaction.getAmount()
+                        .compareTo(request.amount()) == 0;
+
+        boolean sameReference =
+                existingTransaction.getReferenceId()
+                        .equals(request.referenceId());
+
+        boolean sameTransactionType =
+                existingTransaction.getTransactionType()
+                        == expectedType;
+
+        if (!sameAmount || !sameReference || !sameTransactionType) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Idempotency key already used for a different transaction"
+            );
+        }
+
+        return mapToTransactionResponse(existingTransaction);
+    }
+
 
     private WalletResponse mapToWalletResponse(Wallet wallet) {
 

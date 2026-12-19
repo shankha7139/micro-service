@@ -1,6 +1,7 @@
 package com.example.wallet_service.repository;
 
 import com.example.wallet_service.entity.WalletTransaction;
+import com.example.wallet_service.enums.TransactionType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,5 +20,11 @@ public interface WalletTransactionRepository
     Page<WalletTransaction> findByWallet_IdOrderByCreatedAtDesc(
             UUID walletId,
             Pageable pageable
+    );
+
+    boolean existsByWallet_IdAndReferenceIdAndTransactionType(
+            UUID walletId,
+            UUID referenceId,
+            TransactionType transactionType
     );
 }
