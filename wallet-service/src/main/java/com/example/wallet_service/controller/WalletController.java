@@ -2,9 +2,12 @@ package com.example.wallet_service.controller;
 
 
 import com.example.wallet_service.dto.request.CreateWalletRequest;
+import com.example.wallet_service.dto.request.WalletTransactionRequest;
 import com.example.wallet_service.dto.response.WalletResponse;
+import com.example.wallet_service.dto.response.WalletTransactionResponse;
 import com.example.wallet_service.service.WalletService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,8 +18,10 @@ import java.util.UUID;
 @RequestMapping("/api/wallets")
 public class WalletController {
 
+    @Autowired
     private WalletService walletService ;
 
+    //Wallet Creation and retrieval URLs ---------------------------
     @PostMapping
     public ResponseEntity<WalletResponse> createWallet(@Valid @RequestBody CreateWalletRequest request){
         WalletResponse response = walletService.createWallet(request) ;
@@ -33,6 +38,21 @@ public class WalletController {
                 walletService.getWallet(userId)
         );
 
+    }
+    //Wallet URLs ----------------------^^^^^^------------------------------
+
+    //Wallet Transaction URLS----------||||||||-----------------------------
+
+    @PostMapping("/credit")
+    public ResponseEntity<WalletTransactionResponse> creditWallet(
+            @Valid @RequestBody WalletTransactionRequest request) {
+
+        WalletTransactionResponse response =
+                walletService.creditWallet(request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(response);
     }
 
 }
