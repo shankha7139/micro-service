@@ -4,6 +4,7 @@ package com.example.wallet_service.controller;
 import com.example.wallet_service.dto.request.CreateWalletRequest;
 import com.example.wallet_service.dto.request.WalletTransactionRequest;
 import com.example.wallet_service.dto.response.WalletResponse;
+import com.example.wallet_service.dto.response.WalletTransactionHistoryResponse;
 import com.example.wallet_service.dto.response.WalletTransactionResponse;
 import com.example.wallet_service.service.WalletService;
 import jakarta.validation.Valid;
@@ -67,6 +68,42 @@ public class WalletController {
                 .body(response);
     }
 
-    //Wallet Transaction URLs------------||||||||--------------------------------
+
+    @PostMapping("/refund")
+    public ResponseEntity<WalletTransactionResponse> refundWallet(
+            @Valid @RequestBody WalletTransactionRequest request) {
+
+        WalletTransactionResponse response =
+                walletService.refundWallet(request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(response);
+    }
+
+    //Wallet Transaction URLs------------^^^^^^^^^^--------------------------------
+
+
+    //Pagination URL --------------------||||||||||------------------------------
+    @GetMapping("/{userId}/transactions")
+    public ResponseEntity<WalletTransactionHistoryResponse>
+    getTransactionHistory(
+
+            @PathVariable UUID userId,
+
+            @RequestParam(defaultValue = "0") int page,
+
+            @RequestParam(defaultValue = "10") int size) {
+
+        WalletTransactionHistoryResponse response =
+                walletService.getTransactionHistory(
+                        userId,
+                        page,
+                        size
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
 
 }

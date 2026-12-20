@@ -27,4 +27,16 @@ public interface WalletTransactionRepository
             UUID referenceId,
             TransactionType transactionType
     );
+
+    Optional<WalletTransaction> findByWallet_IdAndReferenceIdAndTransactionType(
+            UUID walletId,
+            UUID referenceId,
+            TransactionType transactionType
+    );
+
+    Page<WalletTransaction>
+    findByWallet_IdOrderByCreatedAtDescIdDesc(
+            UUID walletId,
+            Pageable pageable
+    );
 }
