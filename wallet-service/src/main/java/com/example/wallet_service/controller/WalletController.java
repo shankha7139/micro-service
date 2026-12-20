@@ -8,7 +8,10 @@ import com.example.wallet_service.dto.response.WalletTransactionHistoryResponse;
 import com.example.wallet_service.dto.response.WalletTransactionResponse;
 import com.example.wallet_service.service.WalletService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +25,12 @@ public class WalletController {
     @Autowired
     private WalletService walletService ;
 
+    private static final Logger log =
+            LoggerFactory.getLogger(WalletController.class);
+
+    @Value("${server.port}")
+    private int serverPort;
+
     //Wallet Creation and retrieval URLs ---------------------------
     @PostMapping
     public ResponseEntity<WalletResponse> createWallet(@Valid @RequestBody CreateWalletRequest request){
@@ -34,6 +43,8 @@ public class WalletController {
 
     @GetMapping("/{userId}")
     public ResponseEntity<WalletResponse> getWallet( @PathVariable UUID userId ){
+
+        log.info("Wallet request served by instance: {}", serverPort);
 
         return ResponseEntity.ok(
                 walletService.getWallet(userId)
