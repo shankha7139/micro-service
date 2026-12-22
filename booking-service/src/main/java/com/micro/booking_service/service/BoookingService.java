@@ -1,9 +1,13 @@
 package com.micro.booking_service.service;
 
+import com.micro.booking_service.dto.PaymentContext;
+import com.micro.booking_service.dto.PaymentPreparation;
 import com.micro.booking_service.dto.request.ConfirmBookingRequest;
 import com.micro.booking_service.dto.request.HoldBookingRequest;
 import com.micro.booking_service.dto.response.ConfirmBookingResponse;
 import com.micro.booking_service.dto.response.HoldBookingResponse;
+import com.micro.booking_service.dto.response.WalletErrorResponse;
+import com.micro.booking_service.dto.response.WalletTransactionResponse;
 import com.micro.booking_service.entity.Booking;
 import com.micro.booking_service.entity.BookingStatus;
 import com.micro.booking_service.entity.SeatInventory;
@@ -11,6 +15,7 @@ import com.micro.booking_service.entity.SeatStatus;
 import com.micro.booking_service.lock.SeatLockManager;
 import com.micro.booking_service.repository.BookingRepository;
 import com.micro.booking_service.repository.SeatInventoryRepository;
+import feign.FeignException;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.NoArgsConstructor;
@@ -20,7 +25,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.awt.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,6 +40,10 @@ public class BoookingService {
     private SeatInventoryRepository seatInventoryRepository ;
     @Autowired
     private BookingRepository bookingRepository ;
+    @Autowired
+    private BookingConfirmationTransactionService confirmationTransactionService ;
+    @Autowired
+    private WalletPaymentService walletPaymentService ;
 
     private final SeatLockManager seatLockManager;
     private final BookingTransactionService bookingTransactionService ;
@@ -41,6 +52,8 @@ public class BoookingService {
         this.seatLockManager = seatLockManager;
         this.bookingTransactionService = bookingTransactionService;
     }
+
+    private final JsonMapper jsonMapper = new JsonMapper();
 
     //@Transactional // the booking and updation of the seat inventory should be a concurrent task
     //The Transactional anotation was removed because -
@@ -106,86 +119,141 @@ public class BoookingService {
         ) ;
     }
 
-    @Transactional
+    //Before disintegrating the service into multiple Transactionalable service this was @Transactional method
     public ConfirmBookingResponse confirmBooking(UUID bookingId, ConfirmBookingRequest request) {
 
-        //Retrieve only the seat Id related to the requested Booking
-        UUID seatId = bookingRepository.findSeatIdByBookingId(bookingId)
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No Booking found")) ;
+        //LOCAL TRANSACTION - SAME SERVICE CALL ( NO CROSS SERVICE cpmmunication here )
+        PaymentPreparation preparation = confirmationTransactionService.preparePayment(bookingId  , request.userId()) ;
 
-        //if the seat is found then acquire the pessimistic lock on the seat row
-        SeatInventory seat = seatInventoryRepository.findByIdForUpdate(seatId)
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No seat found")) ;
+        //Where does this existing response method of rthe preparation come from ?????
+        if(preparation.requiresPayment() == false){
+            preparation.existingResponse();
+        }
 
-        //Retrieve the Current Booking State
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND , "Booking not Found"));
+        PaymentContext context = preparation.paymentContext() ;
+        WalletTransactionResponse payment ;
 
+        //SAGA
+        try {
+            //REMOTE CALL 1 - WALLET TRANSACTION CALL - - - - - -
+            payment = walletPaymentService.debitWallet(
+                    context.bookingId() ,
+                    context.userId() ,
+                    context.amount()
+            ) ;
 
-
-        //If booking exists then check that the booking belongs to the Requested User Id ,
-        //as a user should be able to confirm only his/her booking .
-        if( ! booking.getUserId().equals(request.userId()) ){
-            throw  new ResponseStatusException(
-                    HttpStatus.FORBIDDEN ,
-                    "The Booking does not belong to the requested User"
+        }catch (FeignException e){
+            if (isInsufficientBalance(e)){
+                return confirmationTransactionService.failPayment(context.bookingId()) ;
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE ,
+                    "The cause of the failure of the service is uncertain  . Booking is still pending"
             ) ;
         }
 
-        //Booking must be in HELD state as expired of failed booking cant be proceeded with
-        if (booking.getStatus() != BookingStatus.HELD) {
+        validatePaymentResponse(context , payment);
+
+        return confirmationTransactionService.completePayment(context.bookingId()) ;
+
+        //------------------    BEFORE INTERSERVICE INTEGRATION WAS DONE -----------------------------------------------
+
+        //Retrieve only the seat Id related to the requested Booking
+//        UUID seatId = bookingRepository.findSeatIdByBookingId(bookingId)
+//                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No Booking found")) ;
+//
+//        //if the seat is found then acquire the pessimistic lock on the seat row
+//        SeatInventory seat = seatInventoryRepository.findByIdForUpdate(seatId)
+//                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND , "No seat found")) ;
+//
+//        //Retrieve the Current Booking State
+//        Booking booking = bookingRepository.findById(bookingId)
+//                .orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND , "Booking not Found"));
+//
+//
+//
+//        //If booking exists then check that the booking belongs to the Requested User Id ,
+//        //as a user should be able to confirm only his/her booking .
+//        if( ! booking.getUserId().equals(request.userId()) ){
+//            throw  new ResponseStatusException(
+//                    HttpStatus.FORBIDDEN ,
+//                    "The Booking does not belong to the requested User"
+//            ) ;
+//        }
+//
+//        //Booking must be in HELD state as expired of failed booking cant be proceeded with
+//        if (booking.getStatus() != BookingStatus.HELD) {
+//            throw new ResponseStatusException(
+//                    HttpStatus.CONFLICT, "Booking is not in HELD state"
+//            );
+//        }
+//
+//        //Validate Seat Status and Ownership
+//        if (seat.getStatus() != SeatStatus.HELD
+//            || !booking.getUserId().equals(seat.getHeldByUserId())
+//            || seat.getHoldExpiresAt() == null ){
+//
+//            throw new IllegalStateException("Inconsistent Hold State for booking : " + bookingId) ;
+//        }
+//
+//        //Capture current time after acquiring the lock
+//        Instant now = Instant.now();
+//        // Handle expired booking
+//        if (!seat.getHoldExpiresAt().isAfter(now)) {
+//
+//            booking.setStatus(BookingStatus.EXPIRED);                   //Dirty checking
+//
+//            seat.setStatus(SeatStatus.AVAILABLE);
+//            seat.setHeldByUserId(null);
+//            seat.setHoldExpiresAt(null);                                //Dirty Checking
+//
+//            return new ConfirmBookingResponse(
+//                    booking.getId(),
+//                    seat.getId(),
+//                    seat.getSeatNumber(),
+//                    booking.getStatus().name(),
+//                    null ,
+//                    booking.getAmount()
+//            );
+//        }
+//
+//
+//        //Now we are Ready to Confirm booking and lock the seat to the user if the payment proceeds within the expiry time
+//        seat.setStatus(SeatStatus.SOLD);
+//        seat.setHeldByUserId(null);
+//        seat.setHoldExpiresAt(null);
+//
+//        booking.setStatus(BookingStatus.CONFIRMED);
+//        booking.setConfirmedAt(Instant.now());
+//
+//        return new ConfirmBookingResponse(
+//                booking.getId(),
+//                seat.getId(),
+//                seat.getSeatNumber(),
+//                booking.getStatus().name(),
+//                booking.getConfirmedAt() ,
+//                booking.getAmount()
+//        );
+
+        //------------------------------------  BEFORE THE INTERSERVICE INTEGRATION WAS DONE----------------------------
+
+    }
+
+    //Another helper function defined to check the booking context and payment context are valid or not
+    private void validatePaymentResponse(PaymentContext context,WalletTransactionResponse payment){
+        if (payment == null
+            || !context.bookingId().equals(payment.referenceId())
+            || !context.userId().equals(payment.userId())
+            || !payment.transactionType().equals("DEBIT")
+            || payment.amount() == null
+            || context.amount() != payment.amount()){
+
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Booking is not in HELD state"
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE ,
+                    "The payment Fails , But reason could not be determined"
+            ) ;
+
         }
-
-        //Validate Seat Status and Ownership
-        if (seat.getStatus() != SeatStatus.HELD
-            || !booking.getUserId().equals(seat.getHeldByUserId())
-            || seat.getHoldExpiresAt() == null ){
-
-            throw new IllegalStateException("Inconsistent Hold State for booking : " + bookingId) ;
-        }
-
-        //Capture current time after acquiring the lock
-        Instant now = Instant.now();
-        // Handle expired booking
-        if (!seat.getHoldExpiresAt().isAfter(now)) {
-
-            booking.setStatus(BookingStatus.EXPIRED);                   //Dirty checking
-
-            seat.setStatus(SeatStatus.AVAILABLE);
-            seat.setHeldByUserId(null);
-            seat.setHoldExpiresAt(null);                                //Dirty Checking
-
-            return new ConfirmBookingResponse(
-                    booking.getId(),
-                    seat.getId(),
-                    seat.getSeatNumber(),
-                    booking.getStatus().name(),
-                    null ,
-                    booking.getAmount()
-            );
-        }
-
-
-        //Now we are Ready to Confirm booking and lock the seat to the user if the payment proceeds within the expiry time
-        seat.setStatus(SeatStatus.SOLD);
-        seat.setHeldByUserId(null);
-        seat.setHoldExpiresAt(null);
-
-        booking.setStatus(BookingStatus.CONFIRMED);
-        booking.setConfirmedAt(Instant.now());
-
-        return new ConfirmBookingResponse(
-                booking.getId(),
-                seat.getId(),
-                seat.getSeatNumber(),
-                booking.getStatus().name(),
-                booking.getConfirmedAt() ,
-                booking.getAmount()
-        );
-
     }
 
     //Main aim of this private message is to handle idempotency exception
@@ -211,5 +279,29 @@ public class BoookingService {
             cause = cause.getCause() ;
         }
         return false ;
+    }
+
+    private boolean isInsufficientBalance(
+            FeignException exception
+    ) {
+
+        if (exception.status() != 409) {
+            return false;
+        }
+
+        try {
+
+            WalletErrorResponse error = jsonMapper.readValue(
+                    exception.contentUTF8(),
+                    WalletErrorResponse.class
+            );
+
+            return error != null
+                    && "INSUFFICIENT_BALANCE".equals(error.code());
+
+        } catch (Exception parsingException) {
+
+            return false;
+        }
     }
 }
