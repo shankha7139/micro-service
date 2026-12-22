@@ -101,7 +101,8 @@ public class BoookingService {
                 seat.getId() ,
                 seat.getSeatNumber() ,
                 booking.getStatus().name() ,
-                seat.getHoldExpiresAt()
+                seat.getHoldExpiresAt(),
+                booking.getAmount()
         ) ;
     }
 
@@ -162,7 +163,8 @@ public class BoookingService {
                     seat.getId(),
                     seat.getSeatNumber(),
                     booking.getStatus().name(),
-                    null
+                    null ,
+                    booking.getAmount()
             );
         }
 
@@ -180,7 +182,8 @@ public class BoookingService {
                 seat.getId(),
                 seat.getSeatNumber(),
                 booking.getStatus().name(),
-                booking.getConfirmedAt()
+                booking.getConfirmedAt() ,
+                booking.getAmount()
         );
 
     }

@@ -32,24 +32,33 @@ public interface SeatInventoryRepository
     //Select for update = pessimistic lock , skip locked is for multiple instance handling and efficient usage of resources
     //skips the entries that are already locked by another instance .
     @Query(value = """
-        SELECT *
-        FROM seat_inventory
-        WHERE id = :seatId
-        AND status = 'HELD'
-        AND hold_expires_at <= CURRENT_TIMESTAMP
-        FOR UPDATE SKIP LOCKED
-        """, nativeQuery = true)
+    SELECT *
+    FROM seat_inventory
+    WHERE id = :seatId
+      AND status = 'HELD'
+      AND hold_expires_at <= CURRENT_TIMESTAMP
+    FOR UPDATE SKIP LOCKED
+    """, nativeQuery = true)
     Optional<SeatInventory> findExpiredSeatForUpdate(
             @Param("seatId") UUID seatId
     );
 
     //No locking concept here - Just receive the seat ids that are expired
-    @Query(value = """
-        SELECT id
-        FROM seat_inventory
-        WHERE status = 'HELD'
-        AND hold_expires_at <= CURRENT_TIMESTAMP
-        ORDER BY hold_expires_at ASC, id ASC
+    //the query should pick up the seat at held state only if the time expirers
+    //and the seat has a held booking in the bookings table , because the pending payment
+    //seat status should not expire during the expiring job ( previous scenario )
+     @Query(value = """
+        SELECT s.id
+        FROM seat_inventory s
+        WHERE s.status = 'HELD'
+          AND s.hold_expires_at <= CURRENT_TIMESTAMP
+          AND EXISTS (
+              SELECT 1
+              FROM bookings b
+              WHERE b.seat_id = s.id
+                AND b.status = 'HELD'
+          )
+        ORDER BY s.hold_expires_at, s.id
         LIMIT :batchSize
         """, nativeQuery = true)
     List<UUID> findExpiredSeatIds(

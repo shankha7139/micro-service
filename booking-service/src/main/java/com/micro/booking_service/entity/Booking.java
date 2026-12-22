@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -36,5 +37,13 @@ public class Booking {
 
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
+
+    @Column(
+            name = "amount",
+            nullable = false,
+            precision = 19,
+            scale = 2
+    )
+    private BigDecimal amount;
 
 }

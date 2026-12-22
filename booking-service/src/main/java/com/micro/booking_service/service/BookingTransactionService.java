@@ -92,6 +92,7 @@ public class BookingTransactionService {
         booking.setUserId(request.userId());
         booking.setStatus(BookingStatus.HELD);
         booking.setIdempotencyKey(request.idempotencyKey());
+        booking.setAmount(seat.getPrice());
 
         booking = bookingRepository.save(booking);
 
@@ -100,7 +101,8 @@ public class BookingTransactionService {
                 seat.getId(),
                 seat.getSeatNumber(),
                 booking.getStatus().name(),
-                seat.getHoldExpiresAt()
+                seat.getHoldExpiresAt() ,
+                booking.getAmount()
         );
     }
 
@@ -130,7 +132,8 @@ public class BookingTransactionService {
                 booking.getStatus() == BookingStatus.HELD
                         && booking.getUserId().equals(seat.getHeldByUserId())
                         ? seat.getHoldExpiresAt()
-                        : null
+                        : null ,
+                booking.getAmount()
         );
     }
 

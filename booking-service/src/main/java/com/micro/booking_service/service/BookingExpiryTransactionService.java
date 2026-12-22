@@ -33,12 +33,23 @@ public class BookingExpiryTransactionService {
         //Acquire seat Lock for requested seat
         Optional<SeatInventory> optSeat = seatRepository.findExpiredSeatForUpdate(seatId) ;
 
+
         //Skip the seat if the seat is no longer available for expiry .
         if (optSeat.isEmpty()){ return false ; }
 
         SeatInventory seat = optSeat.get() ; // if the seat is available for expiry
         //Find the active Bookings related to the seat retievcd as we need to mark the
         //Booking as EXPIRED .
+
+        boolean paymentPending =
+                bookingRepository.existsBySeat_IdAndStatus(
+                        seat.getId(),
+                        BookingStatus.PAYMENT_PENDING
+                );
+
+        if (paymentPending) {
+            return false;
+        }
 
         Booking booking = bookingRepository.findBySeat_IdAndStatus(
                 seatId ,

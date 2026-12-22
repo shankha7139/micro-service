@@ -84,8 +84,7 @@ public class WalletController {
     public ResponseEntity<WalletTransactionResponse> refundWallet(
             @Valid @RequestBody WalletTransactionRequest request) {
 
-        WalletTransactionResponse response =
-                walletService.refundWallet(request);
+        WalletTransactionResponse response = walletService.refundWallet(request);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)

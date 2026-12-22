@@ -8,6 +8,7 @@ import com.example.wallet_service.dto.response.WalletTransactionResponse;
 import com.example.wallet_service.entity.Wallet;
 import com.example.wallet_service.entity.WalletTransaction;
 import com.example.wallet_service.enums.TransactionType;
+import com.example.wallet_service.exception.InsufficientBalanceException;
 import com.example.wallet_service.repository.WalletRepository;
 import com.example.wallet_service.repository.WalletTransactionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -143,7 +144,6 @@ public class WalletService {
             );
         }
 
-
         // Business-level duplicate payment check
         if (walletTransactionRepository
                 .existsByWallet_IdAndReferenceIdAndTransactionType(
@@ -161,11 +161,8 @@ public class WalletService {
 
         BigDecimal balanceBefore = wallet.getBalance();
 
-        if (balanceBefore.compareTo(request.amount()) < 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Insufficient wallet balance"
-            );
+        if (wallet.getBalance().compareTo(request.amount()) < 0) {
+            throw new InsufficientBalanceException();
         }
 
         BigDecimal balanceAfter =

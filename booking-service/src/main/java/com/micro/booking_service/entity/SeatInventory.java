@@ -3,6 +3,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -39,11 +40,20 @@ public class SeatInventory {
     @Column(name = "hold_expires_at")
     private Instant holdExpiresAt;
 
+    //Requiered for Optimistic locking but we went forward with pesimistic locking
 //    @Version
 //    private Long version;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(
+            name = "price",
+            nullable = false,
+            precision = 19,
+            scale = 2
+    )
+    private BigDecimal price;
 
 }
