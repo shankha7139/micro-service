@@ -40,7 +40,14 @@ public class BookingController {
 
         ConfirmBookingResponse response = bookingService.confirmBooking( bookingId , request ) ;
 
-        return ResponseEntity.ok(response) ;
+        if ("PAYMENT_PENDING".equals(response.status())) {
+
+            return ResponseEntity
+                    .accepted()
+                    .body(response);
+        }
+
+        return ResponseEntity.ok(response);
     }
 
 }

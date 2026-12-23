@@ -31,3 +31,14 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### SeatRush - Codex Context ###
+/AGENTS.md
+/docs/PROJECT_CONTEXT.md
+/docs/IMPLEMENTATION_HISTORY.md
+/docs/ARCHITECTURAL_DECISIONS.md
+/docs/TESTING_AND_KNOWN_ISSUES.md
+/docs/PROJECT_ROADMAP.md
+/docs/history/
+/SeatRush_Codex_Context/
+/SeatRush_Codex_Context.zip

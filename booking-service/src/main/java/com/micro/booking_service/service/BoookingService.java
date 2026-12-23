@@ -125,6 +125,7 @@ public class BoookingService {
         //LOCAL TRANSACTION - SAME SERVICE CALL ( NO CROSS SERVICE cpmmunication here )
         PaymentPreparation preparation = confirmationTransactionService.preparePayment(bookingId  , request.userId()) ;
 
+        System.out.println(preparation);
         //Where does this existing response method of rthe preparation come from ?????
         if(preparation.requiresPayment() == false){
             preparation.existingResponse();
