@@ -8,10 +8,7 @@ import com.micro.booking_service.dto.response.ConfirmBookingResponse;
 import com.micro.booking_service.dto.response.HoldBookingResponse;
 import com.micro.booking_service.dto.response.WalletErrorResponse;
 import com.micro.booking_service.dto.response.WalletTransactionResponse;
-import com.micro.booking_service.entity.Booking;
-import com.micro.booking_service.entity.BookingStatus;
-import com.micro.booking_service.entity.SeatInventory;
-import com.micro.booking_service.entity.SeatStatus;
+import com.micro.booking_service.entity.*;
 import com.micro.booking_service.lock.SeatLockManager;
 import com.micro.booking_service.repository.BookingRepository;
 import com.micro.booking_service.repository.SeatInventoryRepository;
@@ -125,10 +122,10 @@ public class BoookingService {
         //LOCAL TRANSACTION - SAME SERVICE CALL ( NO CROSS SERVICE cpmmunication here )
         PaymentPreparation preparation = confirmationTransactionService.preparePayment(bookingId  , request.userId()) ;
 
-        System.out.println(preparation);
+        System.out.println(" Preparation of the payment from Local method call =  "+preparation);
         //Where does this existing response method of rthe preparation come from ?????
         if(preparation.requiresPayment() == false){
-            preparation.existingResponse();
+            return preparation.existingResponse();
         }
 
         PaymentContext context = preparation.paymentContext() ;
@@ -143,10 +140,14 @@ public class BoookingService {
                     context.amount()
             ) ;
 
+            System.out.println("the debit is success full as the wallet transaction and the wallet gets updated");
+            System.out.println("Response from remote function call" + payment );
+
         }catch (FeignException e){
             if (isInsufficientBalance(e)){
                 return confirmationTransactionService.failPayment(context.bookingId()) ;
             }
+            System.out.println("In the insufficient balance exception handling method .");
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE ,
                     "The cause of the failure of the service is uncertain  . Booking is still pending"
@@ -242,18 +243,45 @@ public class BoookingService {
 
     //Another helper function defined to check the booking context and payment context are valid or not
     private void validatePaymentResponse(PaymentContext context,WalletTransactionResponse payment){
+        System.out.println("Payment Context: " + context);
+        System.out.println("Wallet Response: " + payment);
+
+        if (payment != null) {
+
+            System.out.println("Transaction ID: "
+                    + payment.transactionId());
+
+            System.out.println("Reference match: "
+                    + context.bookingId().equals(payment.referenceId()));
+
+            System.out.println("User match: "
+                    + context.userId().equals(payment.userId()));
+
+            System.out.println("Transaction type: "
+                    + payment.transactionType());
+
+            System.out.println("Expected amount: "
+                    + context.amount());
+
+            System.out.println("Received amount: "
+                    + payment.amount());
+
+            System.out.println("Transaction type match: "
+                    + (payment.transactionType() == TransactionType.DEBIT));
+        }
+
         if (payment == null
-            || !context.bookingId().equals(payment.referenceId())
-            || !context.userId().equals(payment.userId())
-            || !payment.transactionType().equals("DEBIT")
-            || payment.amount() == null
-            || context.amount() != payment.amount()){
+                || payment.transactionId() == null
+                || !context.bookingId().equals(payment.referenceId())
+                || !context.userId().equals(payment.userId())
+                || payment.transactionType() != TransactionType.DEBIT
+                || payment.amount() == null
+                || context.amount().compareTo(payment.amount()) != 0) {
 
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE ,
-                    "The payment Fails , But reason could not be determined"
-            ) ;
-
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Payment response could not be verified"
+            );
         }
     }
 

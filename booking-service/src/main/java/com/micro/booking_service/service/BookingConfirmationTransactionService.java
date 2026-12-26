@@ -102,6 +102,8 @@ public class BookingConfirmationTransactionService {
     @Transactional
     public ConfirmBookingResponse completePayment(UUID bookingId){
 
+        System.out.println("In the Complete payment booking method");
+
         //Lock the Seat again before doing anything else
         SeatInventory seat = lockSeat(bookingId) ;
         //Retrieve the concerned Booking
@@ -112,7 +114,7 @@ public class BookingConfirmationTransactionService {
                 )) ;
         //Check if the requested booking is already confirmed then return the booking already
         if (booking.getStatus() == BookingStatus.CONFIRMED){
-            mapToResponse(booking,seat) ;
+            return mapToResponse(booking,seat) ;
         }
 
         //If the booking status is not confirmed and the booking is not waiting for payment then something went wrong

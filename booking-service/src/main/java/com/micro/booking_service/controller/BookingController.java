@@ -35,10 +35,12 @@ public class BookingController {
     @PostMapping("/{bookingId}/confirm")
     public ResponseEntity<ConfirmBookingResponse> confirmBooking(
             @PathVariable UUID bookingId ,
-            @Valid @RequestBody ConfirmBookingRequest request
+            @RequestBody ConfirmBookingRequest request
             ){
 
         ConfirmBookingResponse response = bookingService.confirmBooking( bookingId , request ) ;
+
+        System.out.println("Logging after the confirm booking service is called , response from service -"+response);
 
         if ("PAYMENT_PENDING".equals(response.status())) {
 
