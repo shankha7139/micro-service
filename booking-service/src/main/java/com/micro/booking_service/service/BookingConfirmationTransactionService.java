@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.micro.booking_service.kafka.event.BookingConfirmedEvent;
+
 import java.awt.print.Book;
 import java.time.Instant;
 import java.util.UUID;
@@ -26,6 +29,14 @@ public class BookingConfirmationTransactionService {
     private SeatInventoryRepository seatRepository ;
     @Autowired
     private BookingRepository bookingRepository ;
+
+    private final ApplicationEventPublisher eventPublisher;
+
+
+    public BookingConfirmationTransactionService(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
 
     @Transactional
     public PaymentPreparation preparePayment(UUID bookingId , UUID userId){
@@ -130,6 +141,27 @@ public class BookingConfirmationTransactionService {
 
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setConfirmedAt(Instant.now());
+
+        BookingConfirmedEvent event =
+                new BookingConfirmedEvent(
+                        UUID.randomUUID(),
+                        booking.getId(),
+                        booking.getUserId(),
+                        seat.getId(),
+                        seat.getSeatNumber(),
+                        booking.getAmount(),
+                        booking.getConfirmedAt()
+                );
+
+        //PUBLISH kafka event through application context event publisher
+        //Which is later consumed in the listner class in the kafka listner
+        //which is then explicitly published in the kafka topic . . . .
+        //this could be done here as well by kafkaTemplate.send()
+        //but we wait for the commit of the database to be complete as is the transaction is rolled back
+        //due to payment failure then also the event will be published in the kafka topic ,
+        //which we do not want
+        //we wait for the spring to consume the event through bean maintained application context event publisher
+        eventPublisher.publishEvent(event);
 
         return mapToResponse(booking, seat);
 
